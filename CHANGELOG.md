@@ -6,6 +6,16 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.1.5] - 2026-12-12
+
+### Fixed
+
+- Lyrics stopped for Spotify while it played, and restarting Notch Lyrics
+  didn't help. macOS's permission check for Spotify can hang for good while
+  Spotify itself still answers, so Spotify was never read. The app now
+  remembers which players you've allowed, and reads them anyway when that
+  check hangs.
+
 ## [1.1.4] - 2026-11-06
 
 ### Fixed
@@ -100,7 +110,8 @@ First release.
   reverb.
 - Same bar centred in the menu bar on displays without a notch.
 
-[Unreleased]: https://github.com/nawed2611/notch-lyrics/compare/v1.1.4...HEAD
+[Unreleased]: https://github.com/nawed2611/notch-lyrics/compare/v1.1.5...HEAD
+[1.1.5]: https://github.com/nawed2611/notch-lyrics/compare/v1.1.4...v1.1.5
 [1.1.4]: https://github.com/nawed2611/notch-lyrics/compare/v1.1.3...v1.1.4
 [1.1.3]: https://github.com/nawed2611/notch-lyrics/compare/v1.1.2...v1.1.3
 [1.1.2]: https://github.com/nawed2611/notch-lyrics/compare/v1.1.1...v1.1.2
