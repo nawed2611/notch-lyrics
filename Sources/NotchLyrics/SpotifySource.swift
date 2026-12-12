@@ -48,10 +48,17 @@ struct SpotifySource: PlaybackSource {
 
 enum AppleScriptRunner {
     static func run(_ source: String) -> String? {
+        runReportingError(source).value
+    }
+
+    /// The result, or nil and the script's error number.
+    static func runReportingError(_ source: String) -> (value: String?, errorNumber: Int?) {
         var error: NSDictionary?
-        guard let script = NSAppleScript(source: source) else { return nil }
+        guard let script = NSAppleScript(source: source) else { return (nil, nil) }
         let descriptor = script.executeAndReturnError(&error)
-        if error != nil { return nil }
-        return descriptor.stringValue
+        if let error {
+            return (nil, error[NSAppleScript.errorNumber] as? Int)
+        }
+        return (descriptor.stringValue, nil)
     }
 }

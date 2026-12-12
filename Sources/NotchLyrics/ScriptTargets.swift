@@ -66,7 +66,10 @@ enum ScriptTarget: String, CaseIterable, Sendable {
     /// Runs `source` only if this app is readable. Nil otherwise.
     func run(_ source: String) -> String? {
         guard isReadable else { return nil }
-        return AppleScriptRunner.run(source)
+        let (value, errorNumber) = AppleScriptRunner.runReportingError(source)
+        // Turned off in System Settings since it was allowed: stop trusting the old answer.
+        if errorNumber == Int(errAEEventNotPermitted) { AutomationGate.forget(self) }
+        return value
     }
 }
 
@@ -85,9 +88,21 @@ enum AutomationGate {
         var inFlight: [String: Int] = [:]
         var lastStarted: [String: Date] = [:]
         var lastFinished: [String: Date] = [:]
+        var remembered: Set<String> = []
     }
 
-    private static let state = OSAllocatedUnfairLock(initialState: State())
+    private static let state = OSAllocatedUnfairLock(initialState: State(
+        allowed: [], denied: [], inFlight: [:], lastStarted: [:], lastFinished: [:],
+        remembered: Set(UserDefaults.standard.stringArray(forKey: rememberedKey) ?? [])
+    ))
+    /// Apps a check has said yes to before. The app is signed with a stable
+    /// identity, so a grant outlives restarts and rebuilds.
+    private static let rememberedKey = "automation.allowed"
+    /// How long a check may hang before an app allowed before is read anyway.
+    /// macOS's check can hang for good on one app (seen with Spotify) while
+    /// scripts to that same app still work; without this, that app would never
+    /// be read until it was restarted.
+    private static let trustRememberedAfter: TimeInterval = 2
     /// How soon an app that wasn't allowed is checked again.
     private static let recheckAfter: TimeInterval = 3
     /// A check still running after this long is treated as stuck, and another
@@ -104,6 +119,9 @@ enum AutomationGate {
             let inFlight = s.inFlight[id, default: 0]
             if inFlight > 0 {
                 let started = s.lastStarted[id] ?? now
+                if s.remembered.contains(id), now.timeIntervalSince(started) >= trustRememberedAfter {
+                    return (true, false)
+                }
                 guard now.timeIntervalSince(started) >= stuckAfter, inFlight < maxInFlight else {
                     return (false, false)
                 }
@@ -117,20 +135,38 @@ enum AutomationGate {
         }
         if startCheck {
             Thread {
-                let ok = OnboardingChecks.automationStatus(for: id) == .satisfied
-                state.withLock { s in
+                let status = OnboardingChecks.automationStatus(for: id)
+                let ok = status == .satisfied
+                let remembered = state.withLock { s -> Set<String> in
                     s.inFlight[id, default: 1] -= 1
                     s.lastFinished[id] = Date()
                     if ok {
                         s.allowed.insert(id)
                         s.denied.remove(id)
-                    } else if !s.allowed.contains(id) {
-                        s.denied.insert(id)
+                        s.remembered.insert(id)
+                    } else {
+                        if !s.allowed.contains(id) { s.denied.insert(id) }
+                        // Not running isn't a no; anything else is.
+                        if status != .notApplicable, status != .notDetermined || target.isRunning {
+                            s.remembered.remove(id)
+                        }
                     }
+                    return s.remembered
                 }
+                UserDefaults.standard.set(Array(remembered).sorted(), forKey: rememberedKey)
             }.start()
         }
         return allowed
+    }
+
+    /// A script was refused: the app was allowed once but isn't now.
+    static func forget(_ target: ScriptTarget) {
+        let remembered = state.withLock { s -> Set<String> in
+            s.allowed.remove(target.bundleID)
+            s.remembered.remove(target.bundleID)
+            return s.remembered
+        }
+        UserDefaults.standard.set(Array(remembered).sorted(), forKey: rememberedKey)
     }
 
     /// Running players the user hasn't allowed yet, for the pill's idle hint.
