@@ -6,6 +6,17 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.1.6] - 2026-12-15
+
+### Fixed
+
+- Spotify still showed nothing when macOS's permission check for it hung on
+  a Mac where that check had never once finished, because 1.1.5 only trusted
+  players it had seen allowed before. Spotify, Apple Music and QuickTime are
+  now read from macOS's Now Playing session (with `media-control` installed)
+  whenever they can't be read directly. Lyrics for those songs come from
+  LRCLIB until the player can be read again.
+
 ## [1.1.5] - 2026-12-12
 
 ### Fixed
@@ -110,7 +121,8 @@ First release.
   reverb.
 - Same bar centred in the menu bar on displays without a notch.
 
-[Unreleased]: https://github.com/nawed2611/notch-lyrics/compare/v1.1.5...HEAD
+[Unreleased]: https://github.com/nawed2611/notch-lyrics/compare/v1.1.6...HEAD
+[1.1.6]: https://github.com/nawed2611/notch-lyrics/compare/v1.1.5...v1.1.6
 [1.1.5]: https://github.com/nawed2611/notch-lyrics/compare/v1.1.4...v1.1.5
 [1.1.4]: https://github.com/nawed2611/notch-lyrics/compare/v1.1.3...v1.1.4
 [1.1.3]: https://github.com/nawed2611/notch-lyrics/compare/v1.1.2...v1.1.3
