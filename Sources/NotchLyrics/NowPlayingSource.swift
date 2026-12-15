@@ -7,8 +7,11 @@ import Foundation
 /// which only answers AppleScript JavaScript for its frontmost active tab.
 ///
 /// Ordered AFTER the dedicated sources: they provide richer data (track ids,
-/// host-aware music/video kinds), and this source skips their bundle ids so a
-/// paused native player doesn't show up twice under a different source name.
+/// host-aware music/video kinds), and this source skips their apps while
+/// those sources can read them, so a paused native player doesn't show up
+/// twice under a different source name. When they can't (macOS's Automation
+/// check for Spotify can hang until Spotify quits), this source covers the
+/// app instead, since reading Now Playing needs no permission.
 struct NowPlayingSource: PlaybackSource {
     let name = "Now Playing"
 
@@ -19,9 +22,18 @@ struct NowPlayingSource: PlaybackSource {
         "/usr/local/bin/media-control"
     ].first { FileManager.default.isExecutableFile(atPath: $0) }
 
-    /// Apps already covered by dedicated sources.
-    private static let nativeBundles: Set<String> = [
-        "com.spotify.client", "com.apple.Music", "com.apple.QuickTimePlayerX"
+    /// Apps with dedicated sources, which own them whenever they can read them.
+    private static let nativeTargets: [String: ScriptTarget] = [
+        ScriptTarget.spotify.bundleID: .spotify,
+        ScriptTarget.music.bundleID: .music,
+        ScriptTarget.quickTime.bundleID: .quickTime
+    ]
+
+    /// Pretty names for native players, used when this source covers them.
+    private static let nativeNames: [String: String] = [
+        ScriptTarget.spotify.bundleID: "Spotify",
+        ScriptTarget.music.bundleID: "Apple Music",
+        ScriptTarget.quickTime.bundleID: "QuickTime"
     ]
 
     /// Pretty names for known browser bundle ids (shown in the pill's subtitle).
@@ -40,7 +52,7 @@ struct NowPlayingSource: PlaybackSource {
 
         guard let title = obj["title"] as? String, !title.isEmpty else { return nil }
         let bundle = obj["bundleIdentifier"] as? String ?? ""
-        if Self.nativeBundles.contains(bundle) { return nil }
+        if let native = Self.nativeTargets[bundle], native.isReadable { return nil }
 
         let artist = obj["artist"] as? String ?? ""
         let album = obj["album"] as? String ?? ""
@@ -61,7 +73,7 @@ struct NowPlayingSource: PlaybackSource {
             artworkData = Data(base64Encoded: b64)
         }
 
-        let appName = Self.appNames[bundle] ?? bundle.components(separatedBy: ".").last?.capitalized ?? "Media"
+        let appName = Self.appNames[bundle] ?? Self.nativeNames[bundle] ?? bundle.components(separatedBy: ".").last?.capitalized ?? "Media"
 
         return NowPlayingInfo(
             id: "np:\(bundle):\(title.lowercased())|\(artist.lowercased())",
